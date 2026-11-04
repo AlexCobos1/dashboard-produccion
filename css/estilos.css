@@ -588,3 +588,18 @@
       padding-left: 44px;
     }
   }
+  /* --- LÓGICA DE ROLES Y OJITO DE CONTRASEÑA --- */
+body.rol-auxiliar .admin-only {
+  display: none !important;
+}
+input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 30px var(--surface-2) inset !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+/* Efecto de selección en los botones de Rol del Login */
+input[type="radio"]:checked + span,
+label:has(input[type="radio"]:checked) {
+  background: var(--blue-400);
+  color: #000 !important;
+  border-radius: 6px;
+}
