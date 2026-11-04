@@ -15,8 +15,6 @@
 // ---- Valores de respaldo (se usan si no se pueden leer los JSON) ----
 const LINEAS_RESPALDO = [
   'VERSAFILL',
-  'JVH1',
-  'JVH2',
   'PKB 1',
   'PKB 2',
   'PKB 3',
@@ -34,8 +32,6 @@ const LINEAS_RESPALDO = [
 
 const SEED_PROGRAMACION_RESPALDO = [
   { linea:'VERSAFILL',  op:'12750692', codigo:'20-0121381', producto:'ES COLORS FLO CITY COL 200ML',   uph:1300, horaInicio:6,  duracion:2.449230769,  cantidad:4982   },
-  { linea:'JVH1',       op:'12750312', codigo:'20-0039855', producto:'CZ NITRO EDT 100 ML',             uph:1800, horaInicio:6,  duracion:21.5,          cantidad:113048 },
-  { linea:'JVH2',       op:'12750580', codigo:'20-0082674', producto:'ES MINI CHI COL KELL CC 120 ML',  uph:1449, horaInicio:7,  duracion:12.415113872,  cantidad:39000  },
   { linea:'PKB 1',      op:'12750313', codigo:'20-0122977', producto:'CZ IN LOVE POTION EDP 50 ML',     uph:1500, horaInicio:8,  duracion:7.989393939,   cantidad:15793  },
   { linea:'PKB 2',      op:'12750309', codigo:'20-0113646', producto:'LB MISS LBEL PARF 50ML',          uph:1500, horaInicio:9,  duracion:21.5,          cantidad:44579  },
   { linea:'PKB 3',      op:'12750714', codigo:'20-0118219', producto:'ES FANTASIA AZUL EDP UPG 50ML',   uph:1600, horaInicio:10, duracion:3.429979839,   cantidad:7825   },
@@ -47,8 +43,8 @@ const SEED_PROGRAMACION_RESPALDO = [
   { linea:'PROBADORES', op:'12750888', codigo:'20-0098726', producto:'ES KALOS SPORT CC PLUMA 0.9ML',   uph:6000, horaInicio:22, duracion:5.785666667,   cantidad:32694  },
 ];
 
-const ANALISTA_PIN_RESPALDO = 'Analista2026';
-const AUTORIZACION_CAUSALES_PIN_RESPALDO = 'Analista2026';
+const ANALISTA_PIN_RESPALDO = 'Analista123';
+const AUTORIZACION_CAUSALES_PIN_RESPALDO = 'Analista123';
 
 const CAUSALES_PARO_RESPALDO = [
   {

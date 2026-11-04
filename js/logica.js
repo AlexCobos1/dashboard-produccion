@@ -12,22 +12,22 @@ const state = {
   historico: [],
   historialOps: [],
   cortesTurno: [],
-  horariosAlim: {}, // NUEVO: Guarda los horarios de alimentación configurados desde la app
+  horariosAlim: {}, 
   usuario: '',
   totalUnidadesTeoricas: 0
 };
-
+<!--======Llave para guardar horarios========--->
 const STORAGE_KEY_PROG = 'sp_programacion_v1';
 const STORAGE_KEY_HIST = 'sp_historico_v1';
 const STORAGE_KEY_USER = 'sp_usuario_v1';
 const STORAGE_KEY_TOTAL_TEORICO = 'sp_total_teorico_v1';
 const STORAGE_KEY_CORTES = 'sp_cortes_turno_v1';
 const STORAGE_KEY_HISTORIAL_OPS = 'sp_historial_ops_v1';
-const STORAGE_KEY_ALIMENTACION = 'sp_alimentacion_v1'; // NUEVO: Llave para guardar horarios
+const STORAGE_KEY_ALIMENTACION = 'sp_alimentacion_v1'; 
 
 /* ---------------- 2. CONEXIÓN A FIREBASE ----------------
-   Estas son las credenciales de tu servidor en la nube.
-   Si algún día cambias de cuenta de Google/Firebase, debes reemplazar esto.
+   Estas son credenciales de servidor en la nube.
+   Si algún día se cambia de cuenta de Google/Firebase, hay reemplazar esto.
 ------------------------------------------------------- */
 const firebaseConfig = {
   apiKey: "AIzaSyABgoxELml0chya1waw0mFEeLX5oysfa2c",
@@ -135,7 +135,7 @@ async function inicializarEstado(){
     lv_t1_g1: '11:10', lv_t1_g2: '11:20', lv_t1_pausa: '',
     lv_t2_g1: '',      lv_t2_g2: '',      lv_t2_pausa: '',
     lv_t3_g1: '',      lv_t3_g2: '',      lv_t3_pausa: '',
-    s_t1_g1: '10:00',  s_t1_g2: '10:10',  s_t1_pausa: '',
+    s_t1_g1: '',       s_t1_g2: '',       s_t1_pausa: '',
     s_t2_g1: '',       s_t2_g2: '',       s_t2_pausa: '',
     s_t3_g1: '',       s_t3_g2: '',       s_t3_pausa: '',
     d_t1_g1: '',       d_t1_g2: '',       d_t1_pausa: '',
@@ -174,8 +174,8 @@ function fechaISO(date){
 }
 function obtenerFechaOperativa(fechaHora){
   const fecha = new Date(fechaHora);
-  // Las horas de 00:00 a 13:59 pertenecen operativamente al día anterior según tu regla.
-  // Puedes ajustar el "14" si el cambio de día operativo cambia de horario.
+  // Las horas de 00:00 a 13:59 pertenecen operativamente al día anterior.
+  // ajustar el "14" si el cambio de día operativo cambia de horario.
   if (fecha.getHours() < 14){
     fecha.setDate(fecha.getDate() - 1);
   }
@@ -217,7 +217,7 @@ function registrarInicioTramoOP(prog, fechaInicio){
 function calcularDescuentoAlimentacion(linea, fechaInicio, fechaFin) {
   if (!state.horariosAlim) return 0;
   
-  const g1 = ['VERSAFILL', 'MANUAL 1', 'PKB 6', 'MANUAL 2', 'MANUAL 3', 'MRM', 'JVH1', 'JVH2', 'ESMALTES'];
+  const g1 = ['VERSAFILL', 'MANUAL 1', 'PKB 6', 'MANUAL 2', 'MANUAL 3', 'MRM', 'ESMALTES'];
   const g2 = ['PKB 1', 'PKB 2', 'PKB 3', 'PKB 4', 'PKB 5', 'OMAS', 'PROBADORES'];
   
   const lin = (linea || '').trim().toUpperCase();
@@ -360,9 +360,10 @@ function registrarProduccion(opts){
   let planAcumulado = 0;
 
   // CÁLCULO MATEMÁTICO DEL PLAN ESPERADO (Descuenta el almuerzo automáticamente)
+  // Se inicializa el escudo de almuerzo
   if (prog.uph > 0) {
     let horasTranscurridas = 0;
-    let descuentoAlimentacion = 0; // Se inicializa el escudo de almuerzo
+    let descuentoAlimentacion = 0; 
     
     // 1. Buscamos TODOS los tiempos reales del cronómetro de esta OP
     const tramosOp = state.historialOps.filter(
@@ -376,7 +377,7 @@ function registrarProduccion(opts){
           const fin = tramo.finReal ? new Date(tramo.finReal) : ahora;
           
           horasTranscurridas += (fin - inicio) / 3600000;
-          // REGLA: Si la máquina estuvo encendida durante la hora de almuerzo, calculamos cuántos minutos se le descuentan
+          // Si la máquina estuvo encendida durante la hora de almuerzo, calculamos cuántos minutos se le descuentan
           descuentoAlimentacion += calcularDescuentoAlimentacion(linea, inicio, fin);
         }
       });
@@ -419,7 +420,7 @@ function registrarProduccion(opts){
   let colorEstadoHora = 'rojo';
 
   // Tolerancia: si hacen hasta 5 unidades más del UPH, es verde. Si hacen más de 5 extras, es azul (Supera).
-  // Puedes cambiar el "5" en estas líneas si quieres darle mayor tolerancia de error a la planta.
+  // Cambiar el "5" en estas líneas si quieres darle mayor tolerancia de error a la planta.
   if (cantidadHora >= objetivoHora && cantidadHora <= (objetivoHora + 5)){
     estadoHora = 'CUMPLE';
     colorEstadoHora = 'verde';

@@ -7,6 +7,53 @@
    vistas.js — cárgalo de último en index.html.
    ================================================================== */
 
+   // --- SISTEMA DE LOGIN TEMPORAL ---
+function concederAcceso(rol) {
+  if (rol === 'auxiliar') {
+    document.body.classList.add('rol-auxiliar');
+    document.querySelectorAll('#mainNav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelector('button[data-view="control"]').classList.add('active');
+    document.getElementById('view-control').classList.add('active');
+  } else {
+    document.body.classList.remove('rol-auxiliar');
+  }
+  document.getElementById('loginOverlay').style.display = 'none';
+}
+
+const sesionGuardada = localStorage.getItem('hoh_sesion_rol');
+if (sesionGuardada) concederAcceso(sesionGuardada);
+
+document.getElementById('formLogin').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const password = document.getElementById('loginPassword').value;
+  const rolSeleccionado = document.querySelector('input[name="rol"]:checked').value;
+  const passAuxiliar = "auxiliar123";
+  const passProgramador = "Analista123";
+
+  if (rolSeleccionado === 'auxiliar' && password !== passAuxiliar) {
+    await modalError('Acceso denegado', 'La contraseña para AUXILIAR es incorrecta.');
+    return; 
+  }
+  if (rolSeleccionado === 'programador' && password !== passProgramador) {
+    await modalError('Acceso denegado', 'La contraseña para PROGRAMADOR es incorrecta.');
+    return; 
+  }
+  localStorage.setItem('hoh_sesion_rol', rolSeleccionado);
+  concederAcceso(rolSeleccionado);
+  document.getElementById('loginPassword').value = ''; 
+});
+
+const btnSalir = document.getElementById('btnSalir');
+if (btnSalir) {
+  btnSalir.addEventListener('click', async () => {
+    const ok = await modalConfirmar('Cerrar sesión', '¿Deseas cerrar la sesión actual y salir del sistema?');
+    if (ok) {
+      localStorage.removeItem('hoh_sesion_rol');
+      window.location.reload();
+    }
+  });
+}
 document.getElementById('mainNav').addEventListener('click', (e)=>{
   const btn = e.target.closest('button[data-view]');
   if (!btn) return;
@@ -95,28 +142,31 @@ document
         );
         return;
       }
-      /* --- FIN NUEVO CÓDIGO --- */
+      // PREGUNTAR UNIDADES POR CAJA
+      const undPorCajaStr = prompt(`INICIO DE OP ${op}\n\n¿Cuántas unidades vienen embaladas por caja en esta OP?`);
+      if (undPorCajaStr === null) return;
+      const undPorCaja = Number(undPorCajaStr);
+      if (isNaN(undPorCaja) || undPorCaja <= 0) {
+        await modalError('Dato inválido', 'Debe ingresar un número válido mayor a 0 para las unidades por caja.');
+        return;
+      }
 
+      prog.undPorCaja = undPorCaja;
       prog.iniciada = true;
 
       state.historialOps.push({
-        linea: prog.linea,
-        op: prog.op,
-        uph: prog.uph,
-        inicioReal: new Date().toISOString(),
-        finReal: null
+        linea: prog.linea, op: prog.op, uph: prog.uph,
+        inicioReal: new Date().toISOString(), finReal: null
       });
 
       await guardarProgramacion();
       await guardarHistorialOps();
-
+      localStorage.setItem(`ultimaCaja_${op}`, "0"); // Reiniciar caja local
+      
       actualizarReadout();
       renderTodo();
 
-      await modalExito(
-        'OP iniciada',
-        `La OP ${prog.op} inició correctamente.`
-      );
+      await modalExito('OP iniciada', `La OP ${prog.op} inició correctamente.\nEl sistema calculará ${undPorCaja} unidades por caja.`);
     }
   );
 
@@ -734,7 +784,7 @@ document.getElementById('btnGuardarAlimentacion')?.addEventListener('click', asy
      'El sistema descontará automáticamente 50 minutos por grupo de alimentación y 10 minutos de pausas activas según los horarios establecidos.'
    );
 });
-/* --- FIN NUEVA LÓGICA --- */
+/* --- FIN LÓGICA --- */
 
 /* ---------------- Inicio de la aplicación ---------------- */
 async function init(){
@@ -752,3 +802,29 @@ async function init(){
   setInterval(verificarActualizaciones, 20000);
 }
 init();
+// --- CALCULADORA MATEMÁTICA Y OJITO DE CONTRASEÑA ---
+document.querySelectorAll('.toggle-password').forEach(btn => {
+  btn.addEventListener('click', function() {
+    const input = document.getElementById(this.getAttribute('data-target'));
+    if (input.type === 'password') { input.type = 'text'; this.textContent = '🙈'; }
+    else { input.type = 'password'; this.textContent = '👁️'; }
+  });
+});
+
+document.getElementById('cajaActual').addEventListener('input', function() {
+  const linea = document.getElementById('fLinea').value; 
+  const op = document.getElementById('fOP').value.trim();
+  const prog = buscarProgramacion(linea, op);
+  
+  if (prog && prog.undPorCaja > 0) {
+    const cajaIngresada = Number(this.value);
+    const ultimaCajaStr = document.getElementById('ultimaCaja').value;
+    const ultimaCaja = ultimaCajaStr === '' ? 0 : Number(ultimaCajaStr);
+    
+    if (cajaIngresada > ultimaCaja) {
+      document.getElementById('fAcumulado').value = (cajaIngresada - ultimaCaja) * prog.undPorCaja;
+    } else {
+      document.getElementById('fAcumulado').value = '';
+    }
+  }
+});

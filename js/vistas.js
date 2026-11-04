@@ -19,7 +19,6 @@ function fmtCompact(v){
   if (Math.abs(v) >= 1000) return (v/1000).toLocaleString('es-CO',{maximumFractionDigits:1}) + 'k';
   return Math.round(v).toLocaleString('es-CO');
 }
-
 function renderChartHoras(horas){
   const container = document.getElementById('chartHoras');
   const w = Math.max(280, container.clientWidth || 460);
@@ -27,15 +26,12 @@ function renderChartHoras(horas){
   const padL = 36, padR = 10, padT = 12, padB = 22;
   const innerW = w - padL - padR;
   const innerH = h - padT - padB;
-
   const maxVal = Math.max(1, ...horas.map(d=>Math.max(d.real, d.plan)));
   const niceMax = niceCeil(maxVal);
   const n = horas.length;
-
   const xFor = i => padL + (n<=1? 0 : innerW * i/(n-1));
   const yFor = v => padT + innerH - (innerH * Math.min(v,niceMax)/niceMax);
   const pathFor = key => horas.map((d,i)=>(i===0?'M':'L')+xFor(i).toFixed(1)+' '+yFor(d[key]).toFixed(1)).join(' ');
-
   let gridLines = '';
   for(let s=0;s<=4;s++){
     const v = niceMax*s/4;
@@ -50,16 +46,13 @@ function renderChartHoras(horas){
       xLabels += `<text x="${xFor(i).toFixed(1)}" y="${h-6}" text-anchor="middle" font-size="9.5" fill="#9891C0" font-family="Inter,sans-serif">${String(hh).padStart(2,'0')}:00</text>`;
     }
   });
-
   const areaPath = `${pathFor('real')} L ${xFor(n-1).toFixed(1)} ${(padT+innerH).toFixed(1)} L ${xFor(0).toFixed(1)} ${(padT+innerH).toFixed(1)} Z`;
-
   let dots = '';
   horas.forEach((d,i)=>{
     const hh = ((d.hora % 24) + 24) % 24;
     dots += `<circle cx="${xFor(i).toFixed(1)}" cy="${yFor(d.plan).toFixed(1)}" r="2.4" fill="#4FA6E8"><title>${String(hh).padStart(2,'0')}:00 · Plan ${fmtInt(d.plan)} u.</title></circle>`;
     dots += `<circle cx="${xFor(i).toFixed(1)}" cy="${yFor(d.real).toFixed(1)}" r="2.6" fill="#8B5CF6"><title>${String(hh).padStart(2,'0')}:00 · Real ${fmtInt(d.real)} u.</title></circle>`;
   });
-
   container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Producción real vs plan por hora">
     <defs>
       <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
@@ -75,7 +68,6 @@ function renderChartHoras(horas){
     ${xLabels}
   </svg>`;
 }
-
 /* ---------------- Sistema de modales (reemplaza los MsgBox de VBA) ---------------- */
 let _modalResolve = null;
 const ICONS_MODAL = {
@@ -116,49 +108,32 @@ function modalConfirmar(title, message){
     {label:'Sí, guardar', value:true, primary:true},
   ]});
 }
-
 /* ---------------- Helpers de presentación (pills, filas) ---------------- */
 function pillHtml(estado){
-
   const map = {
-
     'NO CUMPLE':'atrasado',
-
     'CUMPLE':'entiempo',
-
     'SUPERA':'adelantado',
-
     'SIN REGISTRO':'enriesgo'
-
   };
-
   return `
     <span class="pill ${map[estado] || 'enriesgo'}">
       ${estado}
     </span>
   `;
-
 }
 function rowFlagClass(estado){
-
   const map = {
-
     'NO CUMPLE':
       'row-flag-atrasado',
-
     'CUMPLE':
       'row-flag-entiempo',
-
     'SUPERA':
       'row-flag-adelantado',
-
     'SIN REGISTRO':
       'row-flag-enriesgo'
-
   };
-
   return map[estado] || '';
-
 }
 /* ---------------- Render — Dashboard ---------------- */
 function renderKPIs(d){
@@ -169,9 +144,7 @@ function renderKPIs(d){
     { lbl:'Registros',           val: fmtInt(d.registros),          hint:'Capturas de hoy', accent:'var(--blue-500)' },
     { lbl:'Líneas activas',      val: fmtInt(d.lineasActivas),      hint:`de ${LINEAS.length} líneas`, accent:'var(--purple-500)' },
     {lbl:'NO CUMPLEN UPH',       val: fmtInt(d.lineasNoCumplen),    hint:'Líneas por debajo del objetivo hora', accent:'var(--st-atrasado)' },
- 
 ];
-
   document.getElementById('kpiGrid').innerHTML = kpis.map(k=>`
     <div class="kpi-card" style="--accent:${k.accent}">
       <div class="lbl">${k.lbl}</div>
@@ -182,23 +155,19 @@ function renderKPIs(d){
 /* --- INICIO VISTA: TABLA DASHBOARD CON INICIO REAL --- */
 function renderTablaLineas(porLinea){
   const tbody = document.querySelector('#tablaLineas tbody');
-
   // 1. Filtrar solo las líneas que tengan OP activa (produciendo) o programada en el plan
   const lineasConPrograma = porLinea.filter(row => row.opActiva || row.opProgramada);
-
   // 2. Si ninguna línea tiene programa cargado, mostrar mensaje informativo
   if (!lineasConPrograma.length){
     tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--muted-2); padding:24px;">No hay líneas con órdenes cargadas en el programa.</td></tr>';
     return;
   }
-
   // 3. Renderizar únicamente las líneas filtradas
   tbody.innerHTML = lineasConPrograma.map(row=>{
     // Celda de OP
     const opCell = row.opActiva
       ? `<span class="strong">${row.opActiva}</span>`
-      : (row.opProgramada ? `<span style="color:var(--muted-2); font-style:italic;">Programada: ${row.opProgramada}</span>` : '<span style="color:var(--muted-2);">—</span>');
-      
+      : (row.opProgramada ? `<span style="color:var(--muted-2); font-style:italic;">Programada: ${row.opProgramada}</span>` : '<span style="color:var(--muted-2);">—</span>');     
     // NUEVO: Celda de Inicio Real (Formato HH:MM o guión)
     let inicioRealCell = '<span style="color:var(--muted-2);">—</span>';
     if (row.inicioReal) {
@@ -206,7 +175,6 @@ function renderTablaLineas(porLinea){
       const horaFormateada = String(fechaHora.getHours()).padStart(2, '0') + ':' + String(fechaHora.getMinutes()).padStart(2, '0');
       inicioRealCell = `<span style="color:var(--st-entiempo); font-weight:700;">${horaFormateada}</span>`;
     }
-
     return `<tr class="${rowFlagClass(row.estado)}">
       <td class="tag-line"><span class="sw"></span>${row.linea}</td>
       <td>${opCell}</td>
@@ -222,7 +190,6 @@ function renderTablaLineas(porLinea){
   }).join('');
 }
 /* --- FIN VISTA: TABLA DASHBOARD CON INICIO REAL --- */
-
 function renderDashboard(){
   const d = computeDashboard();
   document.getElementById('dashFecha').textContent = fechaTexto(d.fecha);
@@ -230,37 +197,28 @@ function renderDashboard(){
   renderTablaLineas(d.porLinea);
   renderChartHoras(d.horas);
 }
-
-
 /* ---------------- Render — Control Operador ---------------- */
 function poblarSelectLineas(selectEl, incluirVacio=true){
   selectEl.innerHTML = (incluirVacio ? '<option value="">Seleccione…</option>' : '') +
     LINEAS.map(l=>`<option value="${l}">${l}</option>`).join('');
 }
-
 function actualizarOpOptions(){
-
   const linea =
     document.getElementById('fLinea').value;
-
   const datalist =
     document.getElementById('opOptions');
-
   const ops =
     state.programacion.filter(
       p =>
         p.linea === linea &&
         p.cerrada !== true
     );
-
   datalist.innerHTML =
     ops.map(
       p =>
         `<option value="${p.op}">${p.producto || ''}</option>`
     ).join('');
-
 }
-
 function renderMiniHistorico(linea, op){
   const tbody = document.querySelector('#tablaMiniHistorico tbody');
   const regs = state.historico
@@ -278,24 +236,17 @@ function renderMiniHistorico(linea, op){
     <td>${pillHtml(r.estado)}</td>
   </tr>`).join('');
 }
-
 function actualizarReadout(){
-
   const linea =
     document.getElementById('fLinea').value;
-
   const op =
     document.getElementById('fOP').value.trim();
-
   const prog =
     buscarProgramacion(linea, op);
-
   const set = (id,val)=>{
     document.getElementById(id).textContent = val;
   };
-
   if (prog){
-
 const estadoEl =
   document.getElementById(
     'estadoOpActual'
@@ -304,9 +255,7 @@ const contenedorIniciar =
   document.getElementById(
     'contenedorIniciarOp'
   );
-
 if (contenedorIniciar){
-
   if (
     prog.cerrada === true
   ){
@@ -323,68 +272,46 @@ if (contenedorIniciar){
     contenedorIniciar.style.display =
       'block';
   }
-
 }
-
 if (estadoEl){
-
   const detalleEl =
     document.getElementById(
       'detalleEstadoOp'
     );
-
   if (prog.cerrada === true){
-
   estadoEl.innerHTML =
     '🔴 OP CERRADA';
-
   estadoEl.style.color =
     '#d32f2f';
-
 }
 else if (prog.iniciada === true){
-
   estadoEl.innerHTML =
     '🟢 OP EN PRODUCCIÓN';
-
   estadoEl.style.color =
     '#388e3c';
-
 }
 else{
-
   estadoEl.innerHTML =
     '⚪ OP NO INICIADA';
-
   estadoEl.style.color =
     '#777';
-
-
   }
-
 }
-
     set('roProducto', prog.producto || '—');
-
     set('roCantidad',
       fmtInt(prog.cantidad)
     );
-
     set('roUph',
       fmtInt(prog.uph) + ' u/h'
     );
-
     set('roObjetivoHora',
       fmtInt(prog.uph)
     );
-
 const estadoHoraEl =
   document.getElementById(
     'roEstadoHora'
   );
-
 if (estadoHoraEl){
-
   const registrosOp =
     state.historico
       .filter(
@@ -396,123 +323,82 @@ if (estadoHoraEl){
         (a,b) =>
           b.ts.localeCompare(a.ts)
       );
-
   const ultimoRegistro =
     registrosOp.length
       ? registrosOp[0]
       : null;
-
   if (
   ultimoRegistro &&
   ultimoRegistro.estadoHora
 ){
-
   if (
     ultimoRegistro.estadoHora === 'NO CUMPLE'
   ){
-
     estadoHoraEl.innerHTML =
       '❌ NO CUMPLE';
-
     estadoHoraEl.style.color =
       '#d32f2f';
-
   }
   else if (
     ultimoRegistro.estadoHora === 'CUMPLE'
   ){
-
     estadoHoraEl.innerHTML =
       '✅ CUMPLE';
-
     estadoHoraEl.style.color =
       '#16a34a';
-
   }
   else if (
     ultimoRegistro.estadoHora === 'SUPERA'
   ){
-
     estadoHoraEl.innerHTML =
       '🚀 SUPERA';
-
     estadoHoraEl.style.color =
       '#2563eb';
-
   }
-
   estadoHoraEl.style.fontWeight =
     '700';
-
   estadoHoraEl.style.fontSize =
     '16px';
-
 }
   else{
-
     estadoHoraEl.textContent =
       '⏳ PENDIENTE';
-
     estadoHoraEl.style.color =
       '#777';
-
   }
-
 }
-
-
-    set('roInicio',
-      horaDecimalATexto(
-        prog.horaInicio
-      )
-    );
-
-    set('roFin',
-      horaDecimalATexto(
-        prog.horaInicio +
-        prog.duracion
-      )
-    );
-
+set('roInicio', horaDecimalATexto(prog.horaInicio));
+    set('roFin', horaDecimalATexto(prog.horaInicio + prog.duracion));  
+    // VISUALIZACIÓN CAJAS
+    const undCaja = prog.undPorCaja || 0;
+    document.getElementById('infoUnidadesCaja').textContent = undCaja > 0 ? `Unidades x caja: ${undCaja}` : `Unidades x caja: --`;
+    document.getElementById('ultimaCaja').value = localStorage.getItem(`ultimaCaja_${op}`) || 0;
   } else {
-
-const estadoEl =
-  document.getElementById(
-    'estadoOpActual'
-  );
-
+    document.getElementById('infoUnidadesCaja').textContent = `Unidades x caja: --`;
+    document.getElementById('ultimaCaja').value = '0';
+    const estadoEl = document.getElementById('estadoOpActual');
 if (estadoEl){
-
   estadoEl.innerHTML =
     '⚪ SIN OP SELECCIONADA';
-
   estadoEl.style.color =
     '#777';
-
 }
-
 const detalleEl =
   document.getElementById(
     'detalleEstadoOp'
   );
-
 if (detalleEl){
   detalleEl.innerHTML = '';
 }
-
 const estadoHoraEl =
   document.getElementById(
     'roEstadoHora'
   );
-
 if (estadoHoraEl){
-
   estadoHoraEl.textContent =
     '—';
-
   estadoHoraEl.style.color =
     '#777';
-
 }
     set('roProducto','—');
     set('roCantidad','—');
@@ -520,9 +406,7 @@ if (estadoHoraEl){
     set('roObjetivoHora','—');
     set('roInicio','—');
     set('roFin','—');
-
   }
-
   renderMiniHistorico(
     linea,
     op
@@ -531,7 +415,6 @@ if (estadoHoraEl){
 async function manejarSubmitControl(e){
   e.preventDefault();
   ['errLinea','errOP','errAcumulado'].forEach(id=>document.getElementById(id).textContent='');
-
   const payload = {
     linea: document.getElementById('fLinea').value,
     op: document.getElementById('fOP').value,
@@ -539,15 +422,12 @@ async function manejarSubmitControl(e){
     usuario: document.getElementById('fUsuario').value,
     observacion: document.getElementById('fObservacion').value,
   };
-
   let res = registrarProduccion(payload);
-
   if (res.ok === 'confirm'){
     const confirmado = await modalConfirmar(res.title, res.message);
     if (!confirmado) return;
     res = registrarProduccion({...payload, forzarSobreproduccion:true});
   }
-
   if (res.ok === false){
     if (res.title === 'Dato obligatorio' && res.message.indexOf('línea') !== -1) document.getElementById('errLinea').textContent = res.message;
     else if (res.title === 'Dato obligatorio') document.getElementById('errOP').textContent = res.message;
@@ -557,14 +437,20 @@ async function manejarSubmitControl(e){
     else await modalAlerta(res.title, res.message);
     return;
   }
-
   state.usuario = payload.usuario;
   guardarUsuario();
- document.getElementById('fAcumulado').value = '';
-document.getElementById('fObservacion').value = '';
 
-renderDashboard();
-renderHistorico();
+  // GUARDAR CAJA
+  const cajaIngresada = document.getElementById('cajaActual').value;
+  if (cajaIngresada) {
+    localStorage.setItem(`ultimaCaja_${payload.op}`, cajaIngresada);
+    document.getElementById('ultimaCaja').value = cajaIngresada;
+    document.getElementById('cajaActual').value = '';
+  }
+  document.getElementById('fAcumulado').value = '';
+  document.getElementById('fObservacion').value = '';
+  renderDashboard();
+  renderHistorico();
 
 actualizarReadout();
   await modalExito('Producción registrada',
