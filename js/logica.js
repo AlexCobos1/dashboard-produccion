@@ -16,7 +16,7 @@ const state = {
   usuario: '',
   totalUnidadesTeoricas: 0
 };
-<!--======Llave para guardar horarios========--->
+// ====== Llaves para guardar en Firebase y respaldo local ======
 const STORAGE_KEY_PROG = 'sp_programacion_v1';
 const STORAGE_KEY_HIST = 'sp_historico_v1';
 const STORAGE_KEY_USER = 'sp_usuario_v1';
@@ -48,19 +48,24 @@ const db = firebase.database();
 async function storageGet(key){
   try {
     const snapshot = await db.ref(key).once('value');
-    return snapshot.exists() ? snapshot.val() : null;
+    if (snapshot.exists() && snapshot.val() !== null) {
+      window.localStorage.setItem(key, snapshot.val());
+      return snapshot.val();
+    }
+    return window.localStorage.getItem(key);
   } catch (error) {
-    console.error(`Error leyendo ${key} de Firebase:`, error);
-    return null;
+    console.error(`Error leyendo ${key} de Firebase (usando respaldo local):`, error);
+    return window.localStorage.getItem(key);
   }
 }
 
 async function storageSet(key, value){
   try {
+    window.localStorage.setItem(key, value);
     await db.ref(key).set(value);
     return true;
   } catch (error) {
-    console.error(`Error guardando ${key} en Firebase:`, error);
+    console.error(`Error guardando ${key} en Firebase (guardado solo local):`, error);
     return false;
   }
 }
@@ -306,7 +311,8 @@ function calcularDescuentoAlimentacion(linea, fechaInicio, fechaFin) {
 --------------------------------------------------------------------------------- */
 function registrarProduccion(opts){
   const { linea: lineaIn, op: opIn, acumuladoStr, usuario, observacion,
-          timestamp, forzarSobreproduccion, guardar = true } = opts;
+          timestamp, forzarSobreproduccion, guardar = true,
+          cajaAnterior = null, cajaActual = null, cajaSaldo = 0 } = opts;
 
   const linea = (lineaIn || '').trim();
   if (!linea) return { ok:false, icon:'warning', title:'Dato obligatorio', message:'Seleccione una línea.' };
@@ -435,7 +441,8 @@ function registrarProduccion(opts){
     linea, op, acumulado: acumuladoNum,
     usuario: (usuario || '').trim() || 'Operador',
     observacion: (observacion || '').trim(),
-    cantidadHora, planAcumulado, diferencia, cumplimiento, estado, estadoHora, colorEstadoHora, uphPlan: prog.uph, producto: prog.producto
+    cantidadHora, planAcumulado, diferencia, cumplimiento, estado, estadoHora, colorEstadoHora, uphPlan: prog.uph, producto: prog.producto,
+    cajaAnterior, cajaActual, cajaSaldo
   };
 
   state.historico.push(record);
@@ -443,7 +450,56 @@ function registrarProduccion(opts){
 
   return { ok:true, record, cantidadHora, cumplimiento };
 }
+async function eliminarRegistroHistorico(idRegistro){
+  const idx = state.historico.findIndex(r => r.id === idRegistro);
+  if (idx === -1) return { ok: false, message: 'No se encontró la captura seleccionada.' };
 
+  const eliminado = state.historico[idx];
+  const lineaNorm = String(eliminado.linea || '').trim().toUpperCase();
+  const opNorm = String(eliminado.op || '').trim();
+
+  const registrosOpAntes = state.historico
+    .filter(r => String(r.linea || '').trim().toUpperCase() === lineaNorm && String(r.op || '').trim() === opNorm)
+    .sort((a, b) => a.ts.localeCompare(b.ts));
+  const eraElUltimo = registrosOpAntes.length > 0 && registrosOpAntes[registrosOpAntes.length - 1].id === eliminado.id;
+
+  // 1. Eliminar del Histórico
+  state.historico.splice(idx, 1);
+
+  // 2. Recalcular acumulados y diferencias de los registros restantes de la misma OP
+  const restantesOp = state.historico
+    .filter(r => String(r.linea || '').trim().toUpperCase() === lineaNorm && String(r.op || '').trim() === opNorm)
+    .sort((a, b) => a.ts.localeCompare(b.ts));
+
+  let acumuladoCorrido = 0;
+  restantesOp.forEach(r => {
+    acumuladoCorrido += Number(r.cantidadHora || 0);
+    r.acumulado = acumuladoCorrido;
+    r.diferencia = r.acumulado - Number(r.planAcumulado || 0);
+  });
+
+  // 3. Restaurar "Última Caja" de esta OP
+  let ultimaCajaRestaurada = 0;
+  if (restantesOp.length === 0) {
+    ultimaCajaRestaurada = 0;
+  } else {
+    const ultimoConCaja = restantesOp.slice().reverse().find(r =>
+      r.cajaActual !== null && r.cajaActual !== undefined && !Number.isNaN(Number(r.cajaActual))
+    );
+    if (ultimoConCaja) {
+      ultimaCajaRestaurada = Number(ultimoConCaja.cajaActual);
+    } else if (eraElUltimo && eliminado.cajaAnterior !== null && eliminado.cajaAnterior !== undefined && !Number.isNaN(Number(eliminado.cajaAnterior))) {
+      ultimaCajaRestaurada = Number(eliminado.cajaAnterior);
+    } else {
+      ultimaCajaRestaurada = Number(localStorage.getItem(`ultimaCaja_${opNorm}`) || 0);
+    }
+  }
+
+  localStorage.setItem(`ultimaCaja_${opNorm}`, String(ultimaCajaRestaurada));
+  await guardarHistorico();
+
+  return { ok: true, eliminado, ultimaCajaRestaurada };
+}
 /* ---------------- 8. AGREGACIONES DEL DASHBOARD ---------------- */
 function computeDashboard(){
   const fecha = obtenerFechaOperativa(new Date());
@@ -485,7 +541,10 @@ function computeDashboard(){
     });
 
     const diferencia = unidades - plan;
-    const prog = state.programacion.find(p=>p.linea===linea);
+    const lineaNorm = String(linea || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    const prog = state.programacion.find(
+      p => String(p.linea || '').trim().toUpperCase().replace(/\s+/g, ' ') === lineaNorm
+    );
 
     let opActiva = '', uphPlan = prog ? prog.uph : 0, uphReal = 0;
     const sinRegistros = !regs.length;

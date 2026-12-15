@@ -155,8 +155,9 @@ function renderKPIs(d){
 /* --- INICIO VISTA: TABLA DASHBOARD CON INICIO REAL --- */
 function renderTablaLineas(porLinea){
   const tbody = document.querySelector('#tablaLineas tbody');
-  // 1. Filtrar solo las líneas que tengan OP activa (produciendo) o programada en el plan
-  const lineasConPrograma = porLinea.filter(row => row.opActiva || row.opProgramada);
+  if (!tbody) return;
+  // 1. Filtrar líneas con OP activa, OP programada o unidades registradas hoy
+  const lineasConPrograma = porLinea.filter(row => row.opActiva || row.opProgramada || row.unidades > 0);
   // 2. Si ninguna línea tiene programa cargado, mostrar mensaje informativo
   if (!lineasConPrograma.length){
     tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--muted-2); padding:24px;">No hay líneas con órdenes cargadas en el programa.</td></tr>';
@@ -226,7 +227,7 @@ function renderMiniHistorico(linea, op){
     .sort((a,b)=>b.ts.localeCompare(a.ts))
     .slice(0,5);
   if (!regs.length){
-    tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted-2); text-align:center; padding:16px;">Sin registros aún para esta OP.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted-2); text-align:center; padding:16px;">Sin registros aún para esta OP.</td></tr>`;
     return;
   }
   tbody.innerHTML = regs.map(r=>`<tr>
@@ -234,7 +235,14 @@ function renderMiniHistorico(linea, op){
     <td class="num">${fmtInt(r.acumulado)}</td>
     <td class="num">${fmtInt(r.cantidadHora)}</td>
     <td>${pillHtml(r.estado)}</td>
+    <td>
+      <button type="button" class="btn btn-ghost btn-sm" data-del-reg="${r.id}" title="Eliminar captura (Clave Programador)" style="color:#d32f2f; padding:4px 8px;">🗑</button>
+    </td>
   </tr>`).join('');
+
+  tbody.querySelectorAll('[data-del-reg]').forEach(btn => {
+    btn.addEventListener('click', () => solicitarEliminarRegistro(btn.getAttribute('data-del-reg')));
+  });
 }
 function actualizarReadout(){
   const linea =
@@ -247,11 +255,10 @@ function actualizarReadout(){
     document.getElementById(id).textContent = val;
   };
   if (prog){
-const estadoEl =
-  document.getElementById(
-    'estadoOpActual'
-  );
-const contenedorIniciar =
+    const saldoEl = document.getElementById('cajaSaldo');
+    if (saldoEl) saldoEl.value = '';
+    const estadoEl = document.getElementById('estadoOpActual');
+    const contenedorIniciar =
   document.getElementById(
     'contenedorIniciarOp'
   );
@@ -374,6 +381,8 @@ set('roInicio', horaDecimalATexto(prog.horaInicio));
     document.getElementById('infoUnidadesCaja').textContent = undCaja > 0 ? `Unidades x caja: ${undCaja}` : `Unidades x caja: --`;
     document.getElementById('ultimaCaja').value = localStorage.getItem(`ultimaCaja_${op}`) || 0;
   } else {
+    const saldoEl = document.getElementById('cajaSaldo');
+    if (saldoEl) saldoEl.value = '';
     document.getElementById('infoUnidadesCaja').textContent = `Unidades x caja: --`;
     document.getElementById('ultimaCaja').value = '0';
     const estadoEl = document.getElementById('estadoOpActual');
@@ -414,14 +423,40 @@ if (estadoHoraEl){
 }
 async function manejarSubmitControl(e){
   e.preventDefault();
-  ['errLinea','errOP','errAcumulado'].forEach(id=>document.getElementById(id).textContent='');
+  ['errLinea','errOP','errAcumulado'].forEach(id=>{
+    const el = document.getElementById(id);
+    if (el) el.textContent = '';
+  });
+
+  const opVal = document.getElementById('fOP').value.trim();
+  const cajaActualInput = document.getElementById('cajaActual');
+  const cajaSaldoInput = document.getElementById('cajaSaldo');
+  const rawCajaIngresada = cajaActualInput ? cajaActualInput.value : '';
+  const rawSaldoIngresado = cajaSaldoInput ? cajaSaldoInput.value : '';
+  const saldoNum = rawSaldoIngresado !== '' ? Number(rawSaldoIngresado) : 0;
+
+  let obsTexto = (document.getElementById('fObservacion').value || '').trim();
+  if (!Number.isNaN(saldoNum) && saldoNum > 0) {
+    const etiquetaSaldo = `[Saldo fin OP: ${fmtInt(saldoNum)} und]`;
+    if (!obsTexto.includes(etiquetaSaldo)) {
+      obsTexto = obsTexto ? `${obsTexto} ${etiquetaSaldo}` : etiquetaSaldo;
+    }
+  }
+
+  const ultimaCajaAnterior = Number(document.getElementById('ultimaCaja')?.value || 0);
+  const cajaActualNum = rawCajaIngresada !== '' ? Number(rawCajaIngresada) : ultimaCajaAnterior;
+
   const payload = {
     linea: document.getElementById('fLinea').value,
-    op: document.getElementById('fOP').value,
+    op: opVal,
     acumuladoStr: document.getElementById('fAcumulado').value,
     usuario: document.getElementById('fUsuario').value,
-    observacion: document.getElementById('fObservacion').value,
+    observacion: obsTexto,
+    cajaAnterior: ultimaCajaAnterior,
+    cajaActual: Number.isNaN(cajaActualNum) ? ultimaCajaAnterior : cajaActualNum,
+    cajaSaldo: Number.isNaN(saldoNum) ? 0 : saldoNum
   };
+
   let res = registrarProduccion(payload);
   if (res.ok === 'confirm'){
     const confirmado = await modalConfirmar(res.title, res.message);
@@ -437,24 +472,35 @@ async function manejarSubmitControl(e){
     else await modalAlerta(res.title, res.message);
     return;
   }
+
   state.usuario = payload.usuario;
   guardarUsuario();
-
-  // GUARDAR CAJA
-  const cajaIngresada = document.getElementById('cajaActual').value;
-  if (cajaIngresada) {
-    localStorage.setItem(`ultimaCaja_${payload.op}`, cajaIngresada);
-    document.getElementById('ultimaCaja').value = cajaIngresada;
-    document.getElementById('cajaActual').value = '';
-  }
   document.getElementById('fAcumulado').value = '';
   document.getElementById('fObservacion').value = '';
+
+  if (rawCajaIngresada !== '' && payload.op) {
+    localStorage.setItem(`ultimaCaja_${payload.op}`, rawCajaIngresada);
+    document.getElementById('ultimaCaja').value = rawCajaIngresada;
+  }
+  if (cajaActualInput) cajaActualInput.value = '';
+  if (cajaSaldoInput) cajaSaldoInput.value = '';
+
   renderDashboard();
   renderHistorico();
+  actualizarReadout();
 
-actualizarReadout();
   await modalExito('Producción registrada',
     `Registro guardado correctamente.\nCantidad de la hora: ${fmtInt(res.cantidadHora)}\nCumplimiento: ${fmtPct1(res.cumplimiento)}`);
+
+  if (!Number.isNaN(saldoNum) && saldoNum > 0) {
+    const cerrarAhora = await modalConfirmar(
+      'Cierre de OP con saldo',
+      `Registraste un saldo final de ${fmtInt(saldoNum)} unidades para la OP ${payload.op}.\n\n¿Deseas cerrar la OP ahora mismo?`
+    );
+    if (cerrarAhora) {
+      await cerrarOpActual();
+    }
+  }
 }
 
 async function cerrarOpActual(){
@@ -593,20 +639,12 @@ function renderHistorico(){
     regs = regs.filter(r => [r.linea, r.op, r.usuario, r.estado, r.observacion].join(' ').toLowerCase().includes(q));
   }
   if (!regs.length){
-    tbody.innerHTML = `<tr><td colspan="13"><div class="empty-state"><b>Sin registros</b>Aún no hay capturas que coincidan con la búsqueda.</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="15"><div class="empty-state"><b>Sin registros</b>Aún no hay capturas que coincidan con la búsqueda.</div></td></tr>`;
     return;
   }
   tbody.innerHTML = regs.map(r=>`<tr class="${rowFlagClass(r.estado)}">
     <td>${fechaTexto(r.fecha)}</td>
-<td>
-  ${
-    r.fechaOperativa
-      ? fechaTexto(
-          r.fechaOperativa
-        )
-      : '-'
-  }
-</td>
+    <td>${r.fechaOperativa ? fechaTexto(r.fechaOperativa) : '-'}</td>
     <td>${r.hora}</td>
     <td class="strong">${r.linea}</td>
     <td>${r.op}</td>
@@ -614,28 +652,126 @@ function renderHistorico(){
     <td>${r.usuario}</td>
     <td>${r.observacion || ''}</td>
     <td class="num">${fmtInt(r.cantidadHora)}</td>
-
-<td>
-${
-  r.estadoHora === 'NO CUMPLE'
-    ? '<span style="color:#d32f2f;font-weight:700;">❌ NO CUMPLE</span>'
-    : (
-        r.estadoHora === 'CUMPLE'
-          ? '<span style="color:#16a34a;font-weight:700;">✅ CUMPLE</span>'
+    <td>
+      ${
+        r.estadoHora === 'NO CUMPLE'
+          ? '<span style="color:#d32f2f;font-weight:700;">❌ NO CUMPLE</span>'
           : (
-              r.estadoHora === 'SUPERA'
-                ? '<span style="color:#2563eb;font-weight:700;">🚀 SUPERA</span>'
-                : '-'
+              r.estadoHora === 'CUMPLE'
+                ? '<span style="color:#16a34a;font-weight:700;">✅ CUMPLE</span>'
+                : (
+                    r.estadoHora === 'SUPERA'
+                      ? '<span style="color:#2563eb;font-weight:700;">🚀 SUPERA</span>'
+                      : '-'
+                  )
             )
-      )
-}
-</td>
-
-<td class="num">${fmtInt(r.planAcumulado)}</td>
+      }
+    </td>
+    <td class="num">${fmtInt(r.planAcumulado)}</td>
     <td class="num" style="color:${r.diferencia<0?'var(--st-atrasado)':'var(--ink-soft)'}">${r.diferencia>=0?'+':''}${fmtInt(r.diferencia)}</td>
     <td class="num">${fmtPct1(r.cumplimiento)}</td>
     <td>${pillHtml(r.estado)}</td>
+    <td>
+      <button type="button" class="btn btn-ghost btn-sm" data-del-reg="${r.id}" title="Eliminar captura (Clave Programador)" style="color:#d32f2f; padding:4px 8px;">🗑</button>
+    </td>
   </tr>`).join('');
+
+  tbody.querySelectorAll('[data-del-reg]').forEach(btn => {
+    btn.addEventListener('click', () => solicitarEliminarRegistro(btn.getAttribute('data-del-reg')));
+  });
+}
+
+function pedirClaveProgramadorModal(mensaje = 'Ingrese la clave de PROGRAMADOR para continuar.'){
+  return new Promise(resolve => {
+    const overlay = document.getElementById('pinProgramadorOverlay');
+    const msgEl = document.getElementById('pinProgramadorMsg');
+    const input = document.getElementById('pinProgramadorInput');
+    const toggle = document.getElementById('pinProgramadorToggle');
+    const errEl = document.getElementById('pinProgramadorError');
+    const btnCancel = document.getElementById('pinProgramadorCancel');
+    const btnOk = document.getElementById('pinProgramadorOk');
+
+    if (!overlay || !input) { resolve(false); return; }
+
+    msgEl.textContent = mensaje;
+    input.value = '';
+    input.type = 'password';
+    if (toggle) toggle.textContent = '👁️';
+    errEl.textContent = '';
+
+    const cerrar = (resultado) => {
+      overlay.classList.remove('show');
+      input.value = '';
+      input.type = 'password';
+      if (toggle) toggle.textContent = '👁️';
+      errEl.textContent = '';
+      btnCancel.onclick = null;
+      btnOk.onclick = null;
+      overlay.onclick = null;
+      input.onkeydown = null;
+      resolve(resultado);
+    };
+
+    const validar = () => {
+      if (input.value.trim() !== ANALISTA_PIN) {
+        errEl.textContent = 'Clave de PROGRAMADOR incorrecta.';
+        input.focus();
+        input.select();
+        return;
+      }
+      cerrar(true);
+    };
+
+    btnCancel.onclick = () => cerrar(false);
+    btnOk.onclick = validar;
+    overlay.onclick = (e) => { if (e.target === overlay) cerrar(false); };
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); validar(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cerrar(false); }
+    };
+
+    overlay.classList.add('show');
+    setTimeout(() => input.focus(), 50);
+  });
+}
+
+async function solicitarEliminarRegistro(idRegistro){
+  const reg = state.historico.find(r => r.id === idRegistro);
+  if (!reg) return;
+
+  const autorizado = await pedirClaveProgramadorModal('Ingrese la clave de PROGRAMADOR para eliminar esta captura.');
+  if (!autorizado) return;
+
+  const detalle =
+    `Línea: ${reg.linea}\n` +
+    `OP: ${reg.op}\n` +
+    `Hora: ${reg.hora}\n` +
+    `Unidades registradas: ${fmtInt(reg.cantidadHora)}\n` +
+    (reg.observacion ? `Observación: ${reg.observacion}\n` : '') +
+    `\nEsta captura se borrará del Histórico, Dashboard y se restaurará la Última Caja.`;
+
+  const ok = await modalConfirmar('Eliminar captura', detalle);
+  if (!ok) return;
+
+  const res = await eliminarRegistroHistorico(idRegistro);
+  if (!res.ok){
+    await modalError('No se pudo eliminar', res.message);
+    return;
+  }
+
+  const cajaActualEl = document.getElementById('cajaActual');
+  const cajaSaldoEl = document.getElementById('cajaSaldo');
+  const acumuladoEl = document.getElementById('fAcumulado');
+  if (cajaActualEl) cajaActualEl.value = '';
+  if (cajaSaldoEl) cajaSaldoEl.value = '';
+  if (acumuladoEl) acumuladoEl.value = '';
+
+  renderTodo();
+
+  await modalExito(
+    'Captura eliminada',
+    `La captura de la OP ${reg.op} (${fmtInt(reg.cantidadHora)} u.) fue eliminada de todo el sistema.\nÚltima Caja restaurada a: CJ ${res.ultimaCajaRestaurada}`
+  );
 }
 
 async function confirmarResetDemo(){

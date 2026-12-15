@@ -238,11 +238,14 @@ window.addEventListener('resize', ()=>{
   window._spResizeT = setTimeout(()=>{ if(document.getElementById('view-dashboard').classList.contains('active')) renderChartHoras(computeDashboard().horas); }, 150);
 });
 
-/* ---------------- Carga de Programación desde MASTER (solo analista) ---------------- */
+/* ---------------- Carga de Programación desde Archivo Excel (MASTER) ---------------- */
 let _importParsed = null;
+let _excelDataRows = null;
+let archivoExcelSeleccionado = null;
 
 function parseNumero(raw){
   if (raw === null || raw === undefined) return NaN;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : NaN;
   let texto = String(raw).trim().replace(/\s/g, '');
   if (texto === '') return NaN;
 
@@ -271,66 +274,82 @@ function parseNumero(raw){
 }
 
 function parseHoraCampo(raw){
-  if (raw == null) return NaN;
+  if (raw == null || raw === '') return NaN;
+  if (typeof raw === 'number'){
+    if (raw > 0 && raw < 1) return raw * 24;
+    if (raw >= 24) return (raw % 1) * 24;
+    return raw;
+  }
   const s = String(raw).trim();
   if (s === '') return NaN;
   if (s.includes(':')){
-    const partes = s.split(':').map(Number);
+    const partes = s.split(':').map(p => parseInt(p, 10));
     return (partes[0]||0) + (partes[1]||0)/60 + (partes[2]||0)/3600;
   }
   const n = parseNumero(s);
   if (Number.isNaN(n)) return NaN;
-  return (n > 0 && n < 1) ? n*24 : n; 
+  if (n > 0 && n < 1) return n * 24;
+  if (n >= 24) return (n % 1) * 24;
+  return n;
 }
 
 function normalizarLinea(raw){
-  const s = (raw||'').trim().toUpperCase().replace(/\s+/g,' ');
-  const compacta = s.replace(/\s+/g,'');
-  const encontrada = LINEAS.find(l => l.replace(/\s+/g,'') === compacta);
+  const s = String(raw || '').trim().toUpperCase().replace(/\r\n|\r|\n/g, ' ').replace(/\s+/g, ' ');
+  const compacta = s.replace(/\s+/g, '');
+  const encontrada = LINEAS.find(l => l.replace(/\s+/g, '') === compacta);
   return encontrada || s;
 }
 
-function parseMasterPegado(texto){
-  const filasTexto = texto.split(/\r\n|\r|\n/).filter(l=>l.trim() !== '');
-  const filas = filasTexto.slice(1); 
+function parseMasterExcel(filas){
   const resultado = [];
   const lineasDesconocidas = new Set();
   let totalUnidadesTeoricas = 0;
 
-  filasTexto.forEach(function(lineaTexto){
-    const columnas = lineaTexto.split('\t');
-    const indiceEtiqueta = columnas.findIndex(function(columna){
-      const texto = String(columna).toUpperCase().replace(/\s+/g, ' ').trim();
-      return texto.includes('TOTAL UNIDADES TEORICAS');
+  // 1. Buscar TOTAL UNIDADES TEORICAS en toda la hoja
+  for (let i = 0; i < filas.length; i++){
+    const cols = filas[i];
+    if (!cols || !Array.isArray(cols)) continue;
+
+    const indiceEtiqueta = cols.findIndex(columna => {
+      const txt = String(columna || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+      return txt.includes('TOTAL UNIDADES TEORICAS');
     });
 
-    if (indiceEtiqueta === -1) return;
-
-    for (let i = indiceEtiqueta + 1; i < columnas.length; i++){
-      const valor = parseNumero(columnas[i]);
-      if (Number.isFinite(valor) && valor > 0){
-        totalUnidadesTeoricas = valor;
-        console.log('TOTAL TEORICO ENCONTRADO:', valor);
-        break;
+    if (indiceEtiqueta !== -1){
+      for (let j = indiceEtiqueta + 1; j < cols.length; j++){
+        const valor = parseNumero(cols[j]);
+        if (Number.isFinite(valor) && valor > 0){
+          totalUnidadesTeoricas = valor;
+          console.log('TOTAL TEORICO ENCONTRADO:', valor);
+          break;
+        }
       }
+      if (totalUnidadesTeoricas > 0) break;
     }
-  });
+  }
 
-  filas.forEach(linea=>{
-    const cols = linea.split('\t');
-    const turno = (cols[3]||'').trim();
-    const lineaRaw = (cols[4]||'').trim();
-    const op = (cols[8]||'').trim();
-    if (!turno || !lineaRaw || !op) return;
-    const uph = parseNumero(cols[14]);
-    if (!Number.isFinite(uph) || uph <= 0) return;
+  // 2. Extraer órdenes de producción según columnas de MASTER en HOH
+  for (let i = 0; i < filas.length; i++){
+    const cols = filas[i];
+    if (!cols || !Array.isArray(cols) || cols.length < 15) continue;
+
+    const turno    = String(cols[3] || '').trim(); // Columna D
+    const lineaRaw = String(cols[4] || '').trim(); // Columna E
+    const op       = String(cols[8] || '').trim(); // Columna I
+
+    if (!turno || !lineaRaw || !op) continue;
+    if (op.toUpperCase() === 'OP' || turno.toUpperCase() === 'TURNO' || turno.toUpperCase().includes('TOTAL')) continue;
+
+    const uph = parseNumero(cols[14]); // Columna O
+    if (!Number.isFinite(uph) || uph <= 0) continue;
 
     const linea_norm = normalizarLinea(lineaRaw);
     if (!LINEAS.includes(linea_norm)) lineasDesconocidas.add(lineaRaw);
 
-    const hEjec = parseNumero(cols[18]);
-    const hInicio = parseHoraCampo(cols[19]);
-    const hFin = parseHoraCampo(cols[20]);
+    const hEjec   = parseNumero(cols[18]);    // Columna S
+    const hInicio = parseHoraCampo(cols[19]); // Columna T
+    const hFin    = parseHoraCampo(cols[20]); // Columna U
+
     let duracion = (Number.isFinite(hEjec) && hEjec > 0) ? hEjec : null;
     if (duracion == null && Number.isFinite(hInicio) && Number.isFinite(hFin)){
       duracion = hFin - hInicio;
@@ -338,27 +357,40 @@ function parseMasterPegado(texto){
     }
     if (duracion == null || !Number.isFinite(duracion) || duracion <= 0) duracion = 8;
 
-    const saldo = parseNumero(cols[12]);
+    const saldo = parseNumero(cols[12]); // Columna M
 
     resultado.push({
       turno: turno.toUpperCase(),
       linea: linea_norm,
       op,
-      codigo: (cols[9] || '').trim(),
-      producto: (cols[10] || '').trim(),
+      codigo: String(cols[9] || '').trim(),    // Columna J
+      producto: String(cols[10] || '').trim(), // Columna K
       uph,
       horaInicio: Number.isFinite(hInicio) ? hInicio : 0,
       duracion,
       cantidad: Number.isFinite(saldo) ? saldo : 0,
     });
-  });
+  }
 
   return {
     filas: resultado,
-    totalPegado: filas.length,
+    totalEscaneado: filas.length,
     lineasDesconocidas: Array.from(lineasDesconocidas),
     totalUnidadesTeoricas
   };
+}
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('importFileInput');
+const btnAnalizar = document.getElementById('importPasteAnalizar');
+const previewImport = document.getElementById('importPreview');
+
+function limpiarSeleccionExcel(){
+  archivoExcelSeleccionado = null;
+  _excelDataRows = null;
+  if (fileInput) fileInput.value = '';
+  if (btnAnalizar) btnAnalizar.disabled = true;
+  if (previewImport) previewImport.innerHTML = '';
 }
 
 function abrirImportModal(){
@@ -367,11 +399,14 @@ function abrirImportModal(){
   document.getElementById('importStepConfirm').style.display = 'none';
   document.getElementById('importPinInput').value = '';
   document.getElementById('importPinError').textContent = '';
+  limpiarSeleccionExcel();
   document.getElementById('importOverlay').classList.add('show');
   setTimeout(()=>document.getElementById('importPinInput').focus(), 50);
 }
+
 function cerrarImportModal(){
   document.getElementById('importOverlay').classList.remove('show');
+  limpiarSeleccionExcel();
 }
 
 document.getElementById('btnCargarPrograma').addEventListener('click', abrirImportModal);
@@ -387,70 +422,141 @@ document.getElementById('importPinSubmit').addEventListener('click', ()=>{
   }
   document.getElementById('importStepPin').style.display = 'none';
   document.getElementById('importStepPaste').style.display = '';
-  document.getElementById('importTextarea').value = '';
-  document.getElementById('importPreview').textContent = '';
-  setTimeout(()=>document.getElementById('importTextarea').focus(), 50);
+  limpiarSeleccionExcel();
 });
 document.getElementById('importPinInput').addEventListener('keydown', (e)=>{
   if (e.key === 'Enter'){ e.preventDefault(); document.getElementById('importPinSubmit').click(); }
 });
 
+if (dropZone && fileInput){
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.style.borderColor = 'var(--purple-600)';
+    dropZone.style.background = 'var(--purple-50)';
+  });
+  dropZone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dropZone.style.borderColor = 'var(--purple-400)';
+    dropZone.style.background = 'var(--surface-2)';
+  });
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.style.borderColor = 'var(--purple-400)';
+    dropZone.style.background = 'var(--surface-2)';
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0){
+      manejarArchivoExcel(e.dataTransfer.files[0]);
+    }
+  });
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files && e.target.files.length > 0){
+      manejarArchivoExcel(e.target.files[0]);
+    }
+  });
+}
+
+function manejarArchivoExcel(file){
+  const validos = ['.xlsx', '.xls', '.xlsb'];
+  const extension = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+  if (!validos.includes(extension)){
+    previewImport.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">Formato no válido. Usa un archivo Excel (.xlsx, .xlsb, .xls).</span>';
+    btnAnalizar.disabled = true;
+    archivoExcelSeleccionado = null;
+    _excelDataRows = null;
+    return;
+  }
+
+  archivoExcelSeleccionado = file;
+  _excelDataRows = null;
+  btnAnalizar.disabled = true;
+  previewImport.innerHTML = `<span style="color:var(--blue-500); font-weight:600;">⏳ Leyendo ${file.name} en segundo plano…</span>`;
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const data = new Uint8Array(e.target.result);
+    const workerCode = `
+      importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      self.onmessage = function(ev) {
+        try {
+          const workbook = XLSX.read(ev.data, {
+            type: 'array', cellFormula: false, cellHTML: false, cellStyles: false, cellText: false, sheetRows: 6000
+          });
+          const sheetName = workbook.SheetNames.find(n => n.toLowerCase().includes('master')) || workbook.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', blankrows: false });
+          self.postMessage({ status: 'ok', rows, sheetName });
+        } catch (err) {
+          self.postMessage({ status: 'error', error: err.message });
+        }
+      };
+    `;
+    try {
+      const blob = new Blob([workerCode], { type: 'application/javascript' });
+      const worker = new Worker(URL.createObjectURL(blob));
+      worker.onmessage = function(msg){
+        if (msg.data.status === 'ok'){
+          _excelDataRows = msg.data.rows;
+          previewImport.innerHTML = `<span style="color:var(--st-entiempo); font-weight:700;">📄 ${file.name}</span><br>Hoja leída: <b>${msg.data.sheetName}</b> · Haz clic en <b>Analizar Archivo</b>.`;
+          btnAnalizar.disabled = false;
+        } else {
+          previewImport.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">Error al leer el Excel: ' + msg.data.error + '</span>';
+        }
+        worker.terminate();
+      };
+      worker.postMessage(data);
+    } catch (err) {
+      previewImport.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">No se pudo iniciar la lectura en segundo plano.</span>';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
 document
   .getElementById('importPasteAnalizar')
   .addEventListener('click', function(){
-    const textarea = document.getElementById('importTextarea');
-    const preview = document.getElementById('importPreview');
-
-    if (!textarea || !preview) return;
-
-    const texto = textarea.value;
-
-    if (!texto || !texto.trim()){
-      preview.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">Pega los datos antes de analizar.</span>';
-      return;
-    }
+    if (!_excelDataRows || !_excelDataRows.length) return;
 
     try{
-      const resultado = parseMasterPegado(texto);
+      const resultado = parseMasterExcel(_excelDataRows);
       state.totalUnidadesTeoricas = Number(resultado.totalUnidadesTeoricas || 0);
       guardarTotalTeorico();
 
       const filas = Array.isArray(resultado.filas) ? resultado.filas : [];
-      const totalPegado = Number(resultado.totalPegado || 0);
+      const totalEscaneado = Number(resultado.totalEscaneado || 0);
       const lineasDesconocidas = Array.isArray(resultado.lineasDesconocidas) ? resultado.lineasDesconocidas : [];
 
       _importParsed = filas;
 
       if (!filas.length){
-        preview.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">No se encontraron filas válidas. Revisa Turno, Línea, OP, UPH y la ubicación de las columnas del MASTER.</span>';
+        previewImport.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">No se encontraron OP válidas en la hoja MASTER. Revisa las columnas Turno, Línea, OP y UPH.</span>';
         return;
       }
 
-      const lineasSet = new Set(filas.map(function(fila){ return fila.linea; }));
-      let mensaje = '<b style="color:var(--purple-700); font-family:var(--font-display);">' + filas.length + '</b> OP válidas de <b>' + totalPegado + '</b> filas pegadas, en <b>' + lineasSet.size + '</b> línea(s).';
+      const lineasSet = new Set(filas.map(fila => fila.linea));
+      let mensaje = `<b style="color:var(--purple-700); font-family:var(--font-display);">${filas.length}</b> OP válidas de <b>${totalEscaneado}</b> filas escaneadas, en <b>${lineasSet.size}</b> línea(s).`;
 
+      if (state.totalUnidadesTeoricas > 0){
+        mensaje += `<br><span style="color:var(--st-entiempo); font-weight:600;">Total teórico detectado: ${fmtInt(state.totalUnidadesTeoricas)}</span>`;
+      }
       if (lineasDesconocidas.length){
-        mensaje += '<br><span style="color:var(--st-enriesgo); font-weight:600;">Línea(s) no reconocida(s): ' + lineasDesconocidas.join(', ') + '.</span>';
+        mensaje += `<br><span style="color:var(--st-enriesgo); font-weight:600;">Línea(s) no reconocida(s): ${lineasDesconocidas.join(', ')}.</span>`;
       }
 
-      preview.innerHTML = mensaje;
+      previewImport.innerHTML = mensaje;
 
       const pasoPegar = document.getElementById('importStepPaste');
       const pasoConfirmar = document.getElementById('importStepConfirm');
       const mensajeConfirmacion = document.getElementById('importConfirmMsg');
+      const cantidadActual = Array.isArray(state.programacion) ? state.programacion.length : 0;
 
-      const cantidadActual = window.state && Array.isArray(window.state.programacion) ? window.state.programacion.length : (typeof state !== 'undefined' && Array.isArray(state.programacion) ? state.programacion.length : 0);
-
-      mensajeConfirmacion.textContent = 'Esto reemplazará las ' + cantidadActual + ' OP actuales de Programación por las ' + filas.length + ' OP recién analizadas. Los registros del Histórico no se modificarán. ¿Confirmas la carga?';
+      mensajeConfirmacion.textContent = `Esto reemplazará las ${cantidadActual} OP actuales de Programación por las ${filas.length} OP del Excel. Los registros del Histórico no se modificarán. ¿Confirmas la carga?`;
 
       pasoPegar.style.display = 'none';
       pasoConfirmar.style.display = 'block';
 
     }catch(error){
-      preview.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">Error al preparar la carga: ' + String(error.message || error) + '</span>';
+      previewImport.innerHTML = '<span style="color:var(--st-atrasado); font-weight:600;">Error al preparar la carga: ' + String(error.message || error) + '</span>';
     }
   });
-
 document.getElementById('importConfirmBack').addEventListener('click', ()=>{
   document.getElementById('importStepConfirm').style.display = 'none';
   document.getElementById('importStepPaste').style.display = '';
@@ -811,20 +917,60 @@ document.querySelectorAll('.toggle-password').forEach(btn => {
   });
 });
 
-document.getElementById('cajaActual').addEventListener('input', function() {
-  const linea = document.getElementById('fLinea').value; 
+function recalcularUnidadesCajas() {
+  const linea = document.getElementById('fLinea').value;
   const op = document.getElementById('fOP').value.trim();
   const prog = buscarProgramacion(linea, op);
-  
-  if (prog && prog.undPorCaja > 0) {
-    const cajaIngresada = Number(this.value);
-    const ultimaCajaStr = document.getElementById('ultimaCaja').value;
-    const ultimaCaja = ultimaCajaStr === '' ? 0 : Number(ultimaCajaStr);
-    
-    if (cajaIngresada > ultimaCaja) {
-      document.getElementById('fAcumulado').value = (cajaIngresada - ultimaCaja) * prog.undPorCaja;
-    } else {
-      document.getElementById('fAcumulado').value = '';
-    }
+  const inputAcumulado = document.getElementById('fAcumulado');
+  const errAcumulado = document.getElementById('errAcumulado');
+  const rawCajaActual = document.getElementById('cajaActual').value;
+  const rawSaldo = document.getElementById('cajaSaldo').value;
+
+  if (errAcumulado) errAcumulado.textContent = '';
+
+  if (!prog || !prog.undPorCaja || prog.undPorCaja <= 0) {
+    inputAcumulado.value = '';
+    return;
   }
-});
+
+  const ultimaCaja = Number(document.getElementById('ultimaCaja').value || 0);
+  const tieneCajaActual = rawCajaActual !== '';
+  const tieneSaldo = rawSaldo !== '';
+
+  if (!tieneCajaActual && !tieneSaldo) {
+    inputAcumulado.value = '';
+    return;
+  }
+
+  const cajaIngresada = tieneCajaActual ? Number(rawCajaActual) : ultimaCaja;
+  const saldoIngresado = tieneSaldo ? Number(rawSaldo) : 0;
+
+  if (Number.isNaN(cajaIngresada) || cajaIngresada < 0 || Number.isNaN(saldoIngresado) || saldoIngresado < 0) {
+    inputAcumulado.value = '';
+    return;
+  }
+
+  if (cajaIngresada < ultimaCaja) {
+    inputAcumulado.value = '';
+    if (errAcumulado) errAcumulado.textContent = `La Caja Actual (${cajaIngresada}) no puede ser menor a la Última Caja (${ultimaCaja}).`;
+    return;
+  }
+
+  if (tieneSaldo && saldoIngresado >= prog.undPorCaja) {
+    inputAcumulado.value = '';
+    if (errAcumulado) errAcumulado.textContent = `El saldo (${saldoIngresado}) debe ser menor a las unidades por caja (${prog.undPorCaja}). Súmalo como caja completa.`;
+    return;
+  }
+
+  const cajasNuevas = cajaIngresada - ultimaCaja;
+  const unidadesCalculadas = (cajasNuevas * prog.undPorCaja) + saldoIngresado;
+
+  if (unidadesCalculadas > 0) {
+    inputAcumulado.value = unidadesCalculadas;
+  } else {
+    inputAcumulado.value = '';
+  }
+}
+
+document.getElementById('cajaActual').addEventListener('input', recalcularUnidadesCajas);
+document.getElementById('cajaSaldo').addEventListener('input', recalcularUnidadesCajas);
