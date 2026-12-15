@@ -199,25 +199,31 @@
               <div class="err" id="errAcumulado"></div>
             </div>
 
-            <!-- CALCULADORA DE CAJAS COMPACTA -->
-            <div id="contenedorCajas" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; grid-column: 1 / -1; background: rgba(99,178,238,0.05); padding: 12px 16px; border-radius: 8px; border: 1px dashed var(--blue-400);">
+            <!-- CALCULADORA DE CAJAS + SALDO FINAL OP -->
+            <div id="contenedorCajas" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; grid-column: 1 / -1; background: rgba(99,178,238,0.05); padding: 14px 16px; border-radius: 8px; border: 1px dashed var(--blue-400);">
               <div class="field">
                 <label style="color: var(--blue-500);">Caja Actual *</label>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="font-weight: 700; color: var(--muted); font-size: 14px;">CJ</span>
-                  <input type="number" id="cajaActual" placeholder="Ej: 5" min="1" style="flex: 1; min-width: 0; margin: 0;">
+                  <span style="font-weight: 700; color: var(--muted); font-size: 13px;">NUM CJ</span>
+                  <input type="number" id="cajaActual" placeholder="Ej: 496" min="0" style="flex: 1; min-width: 0; margin: 0;">
                 </div>
               </div>
               <div class="field">
                 <label style="color: var(--muted);">Última Caja</label>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="font-weight: 700; color: var(--muted); font-size: 14px;">CJ</span>
+                  <span style="font-weight: 700; color: var(--muted); font-size: 13px;">CJ</span>
                   <input type="number" id="ultimaCaja" readonly value="0" style="flex: 1; min-width: 0; margin: 0; background: var(--bg); opacity: 0.7;">
                 </div>
                 <div class="help" id="infoUnidadesCaja" style="margin-top: 4px; color: var(--st-entiempo); font-weight: 600;">Unidades x caja: --</div>
               </div>
+              <div class="field span-2" style="border-top: 1px solid rgba(139, 92, 246, 0.25); padding-top: 10px; margin-top: 2px;">
+                <label style="color: var(--st-entiempo);">Caja Saldo (Fin de OP · Unidades sueltas)</label>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-weight: 700; color: var(--st-entiempo); font-size: 13px;">UND</span>
+                  <input type="number" id="cajaSaldo" placeholder="Ej: 15 (Solo para saldo final de la orden)" min="0" value="" style="flex: 1; min-width: 0; margin: 0; border-color: rgba(139, 92, 246, 0.45);">
+                </div>
+              </div>
             </div>
-
             <div class="field span-2">
               <label>Observación</label>
               <textarea id="fObservacion" placeholder="....."></textarea>
@@ -268,15 +274,15 @@
               <h3 style="font-size:13px;">Últimos registros de esta OP</h3>
             </div>
           </div>
-
           <div class="panel-body table-scroll">
             <table class="data-table" id="tablaMiniHistorico">
               <thead>
                 <tr>
                   <th>Hora</th>
-                  <th class="num">Producción Hora</th>
                   <th class="num">Acumulado</th>
+                  <th class="num">Producción Hora</th>
                   <th>Estado</th>
+                  <th>Acción</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -308,7 +314,7 @@
               <tr>
                 <th>Fecha</th><th>Fecha Operativa</th><th>Hora</th><th>Línea</th><th>OP</th><th class="num">Acum. real</th>
                 <th>Usuario</th><th>Observación</th><th class="num">Cant. hora</th><th>Estado hora</th>
-                <th class="num">Plan acum.</th><th class="num">Diferencia</th><th class="num">Cumplim.</th><th>Estado</th>
+                <th class="num">Plan acum.</th><th class="num">Diferencia</th><th class="num">Cumplim.</th><th>Estado</th><th>Acción</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -340,7 +346,6 @@
         </div>
       </div>
     </section>
-
     <!-- ===================== VISTA: PROGRAMACIÓN ===================== -->
     <section class="view" id="view-programacion">
       <div class="page-head">
@@ -360,7 +365,7 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" rx="2" stroke="#7350DE" stroke-width="1.6"/><path d="M8 10V7a4 4 0 018 0v3" stroke="#7350DE" stroke-width="1.6" stroke-linecap="round"/></svg>
         <div>
           <b>Carga exclusiva del analista</b>
-          <p>"Cargar Programa" reemplaza toda la Programación pegando el rango de la hoja MASTER (Desde A1 con encabezado) y pide la clave de analista antes de continuar.</p>
+          <p>"Cargar Programa" reemplaza toda la Programación cargando el archivo Excel (hoja MASTER) y pide la clave de analista antes de continuar.</p>
         </div>
       </div>
 
@@ -472,18 +477,25 @@
         </div>
       </div>
 
-      <!-- Paso 2: Pegar Datos -->
+      <!-- Paso 2: Cargar Archivo Excel -->
       <div id="importStepPaste" style="display:none;">
         <div class="modal-icon info">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
         </div>
-        <h4>Cargar Programación desde MASTER</h4>
-        <div class="msg">Pega el rango completo del Programa (Ctrl+C desde A1, incluyendo el encabezado). Se toman Turno, Línea, OP, Código, Descripción, UPH, H Setup, H Ejec, H Inicio, H Fin y Cantidad; solo se cargan filas con Turno, Línea y OP diligenciados y UPH mayor a cero. Los campos numéricos deben venir sin separador de miles.</div>
-        <textarea id="importTextarea" placeholder="Pega aquí (Ctrl+V) el rango copiado de Excel…" style="width:100%; min-height:130px; margin-top:10px; border:1.5px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; background:var(--surface-2); font-family:monospace; font-size:11px; outline:none;"></textarea>
-        <div id="importPreview" style="margin-top:10px; font-size:12.5px; color:var(--muted); line-height:1.5;"></div>
+        <h4>Cargar Programación desde Excel (MASTER)</h4>
+        <div class="msg">Arrastra y suelta tu archivo de Excel aquí o haz clic para seleccionarlo. El sistema leerá automáticamente la hoja <b>"MASTER"</b>.</div>
+
+        <div id="dropZone" style="width:100%; min-height:130px; margin-top:14px; border:2px dashed var(--purple-400); border-radius:var(--radius-sm); padding:20px; background:var(--surface-2); text-align:center; display:flex; flex-direction:column; justify-content:center; align-items:center; cursor:pointer; transition: all 0.2s ease;">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--purple-500)" stroke-width="2" style="margin-bottom:10px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          <span style="color:var(--ink-soft); font-weight:700; font-size:13px; margin-bottom:4px;">Haz clic o arrastra tu Excel aquí</span>
+          <span style="color:var(--muted); font-size:11px;">Formatos permitidos: .xlsx, .xlsb, .xls</span>
+          <input type="file" id="importFileInput" accept=".xlsx, .xls, .xlsb" style="display:none;">
+        </div>
+
+        <div id="importPreview" style="margin-top:10px; font-size:12.5px; color:var(--muted); line-height:1.5; text-align:center;"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost btn-sm" id="importPasteCancel">Cancelar</button>
-          <button type="button" class="btn btn-primary btn-sm" id="importPasteAnalizar">Analizar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="importPasteAnalizar" disabled>Analizar Archivo</button>
         </div>
       </div>
 
@@ -520,8 +532,29 @@
     </div>
   </div>
 
-  <!-- ===================== SCRIPTS ===================== -->
-  
+  <!-- ===================== MODAL CLAVE PROGRAMADOR ===================== -->
+  <div class="modal-overlay" id="pinProgramadorOverlay">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-icon warning">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </div>
+      <h4>Autorización de Programador</h4>
+      <div class="msg" id="pinProgramadorMsg">Ingrese la clave de PROGRAMADOR para continuar.</div>
+      <div class="field" style="margin-top:14px;">
+        <div style="position: relative; width: 100%;">
+          <input type="password" id="pinProgramadorInput" placeholder="Clave de programador" autocomplete="off" style="width: 100%; padding-right: 45px;">
+          <span class="toggle-password" id="pinProgramadorToggle" data-target="pinProgramadorInput" title="Mostrar/Ocultar" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); cursor: pointer; font-size: 18px; user-select: none;">👁️</span>
+        </div>
+        <div class="err" id="pinProgramadorError"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="pinProgramadorCancel">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="pinProgramadorOk">Autorizar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== SCRIPTS ===================== --> 
   <!-- Conexión a Firebase -->
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
